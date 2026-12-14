@@ -1,35 +1,56 @@
 FROM node:22-alpine AS frontend
 
 WORKDIR /app
-
-COPY package.json ./
+COPY package.json package-lock.json ./
 RUN npm install --no-audit --no-fund
-
 COPY resources ./resources
 COPY vite.config.js ./
 RUN npm run build
 
-FROM php:8.3-apache
+FROM dunglas/frankenphp:1-php8.4-bookworm AS base
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libonig-dev libpq-dev libxml2-dev libzip-dev \
-    && docker-php-ext-install mbstring pdo_pgsql xml zip \
-    && a2enmod rewrite \
-    && rm -rf /var/lib/apt/lists/*
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && install-php-extensions intl mbstring pdo_pgsql xml zip
+
+WORKDIR /app
+
+FROM base AS dependencies
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-
-WORKDIR /var/www/html
+COPY composer.json composer.lock ./
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --no-progress \
+    --no-scripts \
+    --optimize-autoloader \
+    --prefer-dist
 
 COPY . .
 COPY --from=frontend /app/public/build ./public/build
+RUN mkdir -p \
+        storage/framework/cache \
+        storage/framework/sessions \
+        storage/framework/views \
+        bootstrap/cache \
+    && composer dump-autoload --no-dev --classmap-authoritative
 
-RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader \
-    && sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
-    && printf '\n<Directory /var/www/html/public>\n    AllowOverride All\n    Require all granted\n</Directory>\n' >> /etc/apache2/apache2.conf \
-    && chown -R www-data:www-data storage bootstrap/cache
+FROM base AS runtime
 
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint
-RUN chmod +x /usr/local/bin/docker-entrypoint
+COPY --from=dependencies --chown=www-data:www-data /app /app
+COPY --chown=www-data:www-data Caddyfile /etc/frankenphp/Caddyfile
 
-CMD ["docker-entrypoint"]
+RUN setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
+    && chown -R www-data:www-data /config/caddy /data/caddy
+
+ENV PORT=80 \
+    APP_ENV=production \
+    APP_DEBUG=false \
+    LOG_CHANNEL=stderr \
+    CACHE_STORE=database \
+    SESSION_DRIVER=database \
+    QUEUE_CONNECTION=sync
+
+USER www-data
+
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
