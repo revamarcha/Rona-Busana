@@ -38,3 +38,9 @@ Project ini sedang dalam tahap pengembangan untuk memenuhi tugas Ujian Akhir Sem
 ## Pengembang
 
 Kelompok Project UAS Rona Busana.
+
+## Deployment gratis dengan Neon dan Render
+
+Render menjalankan aplikasi sebagai Docker web service pada paket Free, sedangkan Neon menyediakan PostgreSQL pada paket Free. Buat service dari branch `main` menggunakan `render.yaml`, lalu masukkan `DB_URL` sebagai environment variable rahasia di Render menggunakan pooled connection string Neon dengan SSL. `APP_KEY` dibuat otomatis oleh konfigurasi Render; migrasi database dijalankan saat service mulai.
+
+Paket gratis memiliki batas penggunaan. Render dapat menidurkan service setelah tidak aktif dan filesystem service bersifat sementara; Neon Free memiliki batas compute dan penyimpanan. Jangan menyimpan data penting di filesystem aplikasi. Penggunaan berlebih dapat menangguhkan service atau meminta peningkatan paket, jadi pantau kuota dan jangan mengaktifkan paket berbayar jika harus tetap gratis.
