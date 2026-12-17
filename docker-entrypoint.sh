@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-port="${PORT:-10000}"
-export APP_URL="${APP_URL:-${RENDER_EXTERNAL_URL:-http://localhost}}"
+mkdir -p /tmp/caddy/config /tmp/caddy/data
 
-sed -i "s/Listen 80/Listen ${port}/" /etc/apache2/ports.conf
-sed -i "s/:80>/:${port}>/" /etc/apache2/sites-available/000-default.conf
+if [ -n "${DB_URL:-}" ] || { [ -n "${DB_HOST:-}" ] && [ "${DB_HOST}" != "127.0.0.1" ]; }; then
+    if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+        php artisan migrate --force
+        php artisan db:seed --class=RoleSeeder --force
+    fi
+fi
 
-php artisan migrate --force
-php artisan optimize
-
-exec apache2-foreground
+exec frankenphp run --config /etc/frankenphp/Caddyfile
