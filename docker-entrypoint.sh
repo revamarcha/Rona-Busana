@@ -3,13 +3,18 @@ set -eu
 
 mkdir -p /tmp/caddy/config /tmp/caddy/data
 
-export DB_URL="${DB_URL:-${DATABASE_URL:-}}"
+runtime_db_url="${DB_URL:-${DATABASE_URL:-}}"
+migration_db_url="${DATABASE_URL_UNPOOLED:-${runtime_db_url}}"
 
-if [ -n "${DB_URL:-}" ] || { [ -n "${DB_HOST:-}" ] && [ "${DB_HOST}" != "127.0.0.1" ]; }; then
+if [ -n "${migration_db_url:-}" ] || { [ -n "${DB_HOST:-}" ] && [ "${DB_HOST}" != "127.0.0.1" ]; }; then
     if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
-        php artisan migrate --force
-        php artisan db:seed --class=RoleSeeder --force
+        DB_URL="${migration_db_url}" php artisan migrate --force
+        DB_URL="${migration_db_url}" php artisan db:seed --class=RoleSeeder --force
     fi
+fi
+
+if [ -n "${runtime_db_url:-}" ]; then
+    export DB_URL="${runtime_db_url}"
 fi
 
 exec frankenphp run --config /etc/frankenphp/Caddyfile
